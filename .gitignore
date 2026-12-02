@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*-render/
+*.wp.json
+themes.pptx
+demo*.pptx
+.DS_Store
