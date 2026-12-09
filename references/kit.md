@@ -18,10 +18,12 @@ what to do when they cannot fit.
 | `deck.cover(title, subtitle=None, kicker=None, meta=None, image=None)` | opening slide; `image` fills the right half |
 | `deck.agenda(items, current=None, title="Agenda")` | numbered parts, one lit |
 | `deck.section(title, subtitle=None, number=True)` | divider; later slides show the section name as kicker and footer |
-| `deck.slide(title, kicker=None, subtitle=None)` | content slide; returns a `Slide` with `.body` |
+| `deck.slide(title, kicker=None, subtitle=None, id=None)` | content slide; returns a `Slide` with `.body`. `id` (also on `cover`, `agenda`, `section`, `closing`) names the slide for later passes; default `s01`, `s02`, ... |
 | `deck.closing(title, lines=None, kicker=None)` | the takeaway or the ask, then contact lines |
-| `deck.save("talk.pptx")` | writes the file and `talk.wp.json` (read by `qa.py`) |
+| `deck.save("talk.pptx")` | writes the file and `talk.wp.json`: resolved theme tokens, terms and, per slide, id, blocks, block inputs and notes. `WP_OUT_DIR=dir` redirects the output folder |
 | `deck.T.spec()` | the locked design spec as one line |
+| `deck.T.tokens()` | every resolved token as a dict; `Theme(tokens)` rebuilds the same theme |
+| `Deck({...})`, `Deck(Theme.from_profile("my.profile.json"))` | a whole custom theme as a dict (same keys as a built-in), or the theme a reference profile suggests |
 
 ## Box
 
@@ -127,4 +129,18 @@ axes; cite the figure number in the `caption`.
 python scripts/qa.py talk.pptx [--notes]
 python scripts/render.py talk.pptx [--pages 3,7] [--cols 4]
 python scripts/preview_themes.py
+```
+
+## Refine (opt-in, see `refine.md`)
+
+```bash
+python scripts/refine.py snapshot talk.pptx --src deck.py [--mode polish|redesign]
+python scripts/refine.py plan talk-refine
+WP_OUT_DIR=talk-refine/v2 python talk-refine/v2/deck.py
+python scripts/refine.py compare talk-refine
+python scripts/refine.py pairs talk-refine [--pages 3,7 | --all]
+python scripts/refine.py accept talk-refine -o talk-final.pptx
+python scripts/refine.py inventory talk.pptx [other.pptx]
+python scripts/refine.py diagnose a.pptx b.pptx
+python scripts/refine.py profile ref1.pptx ref2.pptx -o my.profile.json
 ```

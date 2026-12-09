@@ -27,9 +27,18 @@ class Slide:
         self.T = deck.T
         self.body = Box(MX, 1.0, W - 2 * MX, BODY_BOTTOM - 1.0)
         self.blocks: list[str] = []
+        self.content: list[dict] = []     # what each block was given, for the sidecar
+        self.id = f"s{number:02d}"
         self._notes = ""
 
     # ------------------------------------------------------------ helpers
+    def _rec(self, block, **given):
+        """Note the block and its inputs: the sidecar keeps what the slide was
+        told, so a later pass can tell a restyle from a change of content."""
+        self.blocks.append(block)
+        self.content.append({"block": block, **{k: v for k, v in given.items()
+                                                 if v is not None}})
+
     def _b(self, box):
         return self.body if box is None else _box(box)
 
@@ -58,7 +67,7 @@ class Slide:
 
     def text(self, content, box=None, *, size=None, color=None, name="wp:text", **kw):
         """Free text. No fit check: measure with care or use a block."""
-        self.blocks.append("text")
+        self._rec("text", text=content)
         return draw.text(self.raw, self.T, content, self._b(box), size=size, color_hex=color,
                          name=name, **kw)
 
@@ -103,7 +112,7 @@ class Slide:
                   "size": pt - (2 if it["level"] else 0),
                   "color": T.muted if it["level"] else T.ink} for i, it in enumerate(items)]
         draw.text(self.raw, T, paras, (b.x, y, b.w, total + 0.12), size=pt, name="wp:bullets")
-        self.blocks.append("bullets")
+        self._rec("bullets", items=[it["text"] for it in items])
         return Box(b.x, y, b.w, total)
 
     def quote(self, textv, by=None, box=None):
@@ -124,7 +133,7 @@ class Slide:
         if by:
             draw.text(self.raw, T, f"— {by}", (b.x + 1.1, y + th + 0.25, inner, 0.35), size=16,
                       color_hex=T.muted, name="wp:quote:by")
-        self.blocks.append("quote")
+        self._rec("quote", text=textv, by=by)
 
     def callout(self, textv, label=None):
         """The slide's takeaway in a bar at the bottom. Call it before the other
@@ -139,7 +148,7 @@ class Slide:
         draw.text(self.raw, T, lead + textv, (b.x + PAD, b.bottom - h, b.w - 2 * PAD, h), size=18,
                   anchor="middle", color_hex=T.on(fill), name="wp:callout:text")
         self.body = Box(b.x, b.y, b.w, b.h - h - GAP)
-        self.blocks.append("callout")
+        self._rec("callout", text=textv, label=label)
         return panel
 
     def code(self, source, box=None, *, size=14, title=None):
@@ -166,7 +175,7 @@ class Slide:
         draw.text(self.raw, T, [{"text": v or " "} for v in lines],
                   (b.x + PAD, b.y + PAD + head, b.w - 2 * PAD, h - 2 * PAD - head), size=pt,
                   font="mono", color_hex=ink, spacing=1.1, name="wp:code:text")
-        self.blocks.append("code")
+        self._rec("code", source=str(source), title=title)
         return Box(b.x, b.y, b.w, h)
 
     # ------------------------------------------------------------ panels
@@ -233,7 +242,7 @@ class Slide:
             if body:
                 draw.text(self.raw, T, body, (x + PAD, cy, inner, y + row_h[r] - cy - PAD * 0.5),
                           size=pt, color_hex=T.on(fill), name=f"wp:card:{i}:body")
-        self.blocks.append("cards")
+        self._rec("cards", items=items)
         return panels
 
     def stats(self, items, box=None, *, panel=True, valign="middle"):
@@ -275,7 +284,7 @@ class Slide:
             if it.get("sub"):
                 draw.text(self.raw, T, it["sub"], (x + pad, cy + lh + 0.1, inner, 0.6), size=13,
                           color_hex=T.mark(T.muted, on), name=f"wp:stat:{i}:sub")
-        self.blocks.append("stats")
+        self._rec("stats", items=items)
         return panels
 
     def compare(self, before, after, box=None, *, delta=None, valign="middle"):
@@ -331,7 +340,7 @@ class Slide:
         if delta:
             draw.text(self.raw, T, delta, (b.x + pw + 0.05, ay + 0.52, mid - 0.1, 0.7), size=16,
                       bold=True, align="center", color_hex=T.mark(T.accent), name="wp:compare:delta")
-        self.blocks.append("compare")
+        self._rec("compare", before=before, after=after, delta=delta)
         return out
 
     def steps(self, items, box=None, *, highlight=None, valign="middle"):
@@ -370,7 +379,7 @@ class Slide:
             if i:
                 draw.connect(self.raw, panels[i - 1], panels[i], color_hex=T.muted, width=1.75,
                              kind="straight", name=f"wp:step:{i}:arrow")
-        self.blocks.append("steps")
+        self._rec("steps", items=items)
         return panels
 
     def timeline(self, items, box=None, *, current=None, valign="middle"):
@@ -412,7 +421,7 @@ class Slide:
                 draw.text(self.raw, T, it["text"], (cx - inner / 2, ty + th + 0.06, inner,
                                                     below - th), size=14, align="center",
                           color_hex=T.muted, name=f"wp:timeline:text:{i}")
-        self.blocks.append("timeline")
+        self._rec("timeline", items=items)
 
     def layers(self, rows, box=None, *, highlight=None, label_w=1.7):
         """A layered system, top to bottom: [{"label", "cells": [...]}]. The
@@ -452,7 +461,7 @@ class Slide:
                                radius=max(T.radius, 0.04), name=f"wp:layers:cell:{i}:{j}")
                 draw.label(s, T, cell, size=pt, bold=lit)
                 cells[cell] = s
-        self.blocks.append("layers")
+        self._rec("layers", rows=rows)
         return cells
 
     def heatmap(self, values, rows, cols, box=None, *, fmt="{:.2f}", highlight=None, color=None,
@@ -504,7 +513,7 @@ class Slide:
                     draw.label(s, T, fmt.format(v), size=size, bold=True, color_hex=T.on(fill))
                 line.append(s)
             grid.append(line)
-        self.blocks.append("heatmap")
+        self._rec("heatmap", values=values, rows=rows, cols=cols)
         return grid
 
     # ------------------------------------------------------------ data and media
@@ -575,13 +584,13 @@ class Slide:
                                f'<a:srgbClr val="{rule}"/></a:solidFill></a:lnB>')
                 for k, xml in enumerate(borders):
                     tcpr.insert(k, etree.fromstring(xml))
-        self.blocks.append("table")
+        self._rec("table", rows=rows)
         return frame
 
     def chart(self, spec, box=None):
         """A native, editable chart with its data embedded. See references/kit.md."""
         from . import charts
-        self.blocks.append("chart")
+        self._rec("chart", spec=spec)
         return charts.render(self, spec, self._b(box))
 
     def image(self, path, box=None, *, fit="contain", caption=None, rounded=True):
@@ -594,5 +603,5 @@ class Slide:
         if caption:
             draw.text(self.raw, T, caption, (b.x, rect[1] + rect[3] + 0.08, b.w, cap_h), size=13,
                       align="center", color_hex=T.muted, name="wp:image:caption")
-        self.blocks.append("image")
+        self._rec("image", path=str(path), fit=fit, caption=caption)
         return Box(*rect)

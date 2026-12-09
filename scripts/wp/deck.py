@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from pathlib import Path
 
 from pptx import Presentation
@@ -121,12 +122,16 @@ class Deck:
         self.term_rules = list(rules)
         return self
 
-    def _new(self, kind, title=""):
+    def _new(self, kind, title="", id=None):
         raw = self.prs.slides.add_slide(self.prs.slide_layouts[6])
         fill = raw.background.fill
         fill.solid()
         fill.fore_color.rgb = draw.color(self.T.bg)
         s = Slide(self, raw, kind, title, len(self.slides) + 1)
+        if id is not None:
+            if not str(id).strip() or any(str(id) == o.id for o in self.slides):
+                raise ValueError(f"slide id {id!r} is empty or already used")
+            s.id = str(id)
         self.slides.append(s)
         return s
 
@@ -140,10 +145,10 @@ class Deck:
                          "a title is one claim, cut it")
 
     # ---- frame slides
-    def cover(self, title, subtitle=None, *, kicker=None, meta=None, image=None):
+    def cover(self, title, subtitle=None, *, kicker=None, meta=None, image=None, id=None):
         """Opening slide. `meta` is the small line at the bottom (name, date,
         venue). `image` fills the right half."""
-        T, s = self.T, self._new("cover", title)
+        T, s = self.T, self._new("cover", title, id)
         wtext = (W / 2 - MX - 0.3) if image else W - 2 * MX - 1.5
         if image:
             draw.picture(s.raw, image, (W / 2 + 0.2, 0, W / 2 - 0.2, H), fit="cover",
@@ -169,9 +174,9 @@ class Deck:
                       name="wp:cover:meta")
         return s
 
-    def section(self, title, subtitle=None, *, number=True):
+    def section(self, title, subtitle=None, *, number=True, id=None):
         """A divider. Later slides carry this section's name in their footer."""
-        T, s = self.T, self._new("section", title)
+        T, s = self.T, self._new("section", title, id)
         self._section = title
         self._section_no += 1
         bg = T.accent
@@ -192,10 +197,10 @@ class Deck:
                       color_hex=fg, name="wp:section:subtitle")
         return s
 
-    def agenda(self, items, *, current=None, title="Agenda", kicker=None):
+    def agenda(self, items, *, current=None, title="Agenda", kicker=None, id=None):
         """A numbered list of the talk's parts; `current` (index) is lit."""
         T = self.T
-        s = self.slide(title, kicker=kicker, kind="agenda")
+        s = self.slide(title, kicker=kicker, kind="agenda", id=id)
         b = s.body
         row = min(0.95, b.h / max(1, len(items)))
         y = b.y + (b.h - row * len(items)) / 2
@@ -213,10 +218,11 @@ class Deck:
             y += row
         return s
 
-    def slide(self, title, *, kicker=None, subtitle=None, kind="content"):
+    def slide(self, title, *, kicker=None, subtitle=None, kind="content", id=None):
         """A content slide. `title` states the slide's claim; `kicker` is the
-        small label above it (defaults to the current section)."""
-        T, s = self.T, self._new(kind, title)
+        small label above it (defaults to the current section). `id` names the
+        slide for later passes (default s01, s02, ... by position)."""
+        T, s = self.T, self._new(kind, title, id)
         kicker = kicker if kicker is not None else self._section
         indent = 0.3 if T.motif == "bar" else 0.0
         tw = W - 2 * MX - indent
@@ -257,9 +263,9 @@ class Deck:
                   color_hex=T.muted, align="right", name="wp:page")
         return s
 
-    def closing(self, title, lines=None, *, kicker=None):
+    def closing(self, title, lines=None, *, kicker=None, id=None):
         """Last slide: the takeaway or the ask, then contact / link lines."""
-        T, s = self.T, self._new("closing", title)
+        T, s = self.T, self._new("closing", title, id)
         wtext = W - 2 * MX - 2.0
         pt, n = self._fit_title(title, wtext, 44, 30, 3)
         th = n * measure.line_h(pt, 0.95)
@@ -278,20 +284,30 @@ class Deck:
 
     # ---- output
     def save(self, path):
+        """Write the deck and its sidecar `<name>.wp.json`: the resolved theme,
+        the terminology ledger and, per slide, its id, blocks, block inputs
+        and notes. `WP_OUT_DIR` redirects the output folder, so a copy of a
+        build script can be rebuilt elsewhere without editing its save path."""
         path = Path(path)
+        if os.environ.get("WP_OUT_DIR"):
+            path = Path(os.environ["WP_OUT_DIR"]) / path.name
         self.prs.core_properties.keywords = f"wp-theme:{self.T.name}"
         if self.title:
             self.prs.core_properties.title = self.title
         self.prs.save(str(path))
+        from . import __version__
         side = {
+            "schema": 2, "kit": __version__,
             "theme": self.T.name, "spec": self.T.spec(), "lang": self.lang,
             "tokens": {k: getattr(self.T, k) for k in ("bg", "surface", "ink", "muted", "accent")},
+            "theme_tokens": self.T.tokens(),
             "terms": self.term_rules,
-            "slides": [{"n": s.number, "kind": s.kind, "title": s.title, "blocks": s.blocks,
-                        "notes": bool(s._notes)} for s in self.slides],
+            "slides": [{"n": s.number, "id": s.id, "kind": s.kind, "title": s.title,
+                        "blocks": s.blocks, "notes": bool(s._notes), "notes_text": s._notes,
+                        "content": s.content} for s in self.slides],
         }
-        path.with_suffix(".wp.json").write_text(json.dumps(side, ensure_ascii=False, indent=1),
-                                                encoding="utf-8")
+        path.with_suffix(".wp.json").write_text(
+            json.dumps(side, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         print(f"saved {path} ({len(self.slides)} slides, {self.T.spec()})")
         return path
 

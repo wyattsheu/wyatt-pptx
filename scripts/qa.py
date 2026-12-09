@@ -88,10 +88,22 @@ def used_height(shape, factor):
     return total
 
 
+def effective_theme(side: dict):
+    """The theme the deck was really built with: the sidecar's resolved tokens
+    (custom themes and overrides included), else the built-in of that name."""
+    tokens = side.get("theme_tokens")
+    if isinstance(tokens, dict):
+        try:
+            return Theme(dict(tokens))
+        except (ValueError, KeyError, TypeError):
+            pass
+    return Theme(side["theme"]) if side.get("theme") in THEMES else None
+
+
 def check(deck: Path, need_notes: bool = False):
     side_path = deck.with_suffix(".wp.json")
     side = json.loads(side_path.read_text(encoding="utf-8")) if side_path.exists() else {}
-    theme = Theme(side["theme"]) if side.get("theme") in THEMES else None
+    theme = effective_theme(side)
     factor = theme.width if theme else 1.0
     prs = Presentation(str(deck))
     SW, SH = prs.slide_width / EMU, prs.slide_height / EMU

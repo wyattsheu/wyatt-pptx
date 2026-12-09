@@ -60,6 +60,24 @@ def to_pdf(deck: Path, out_dir: Path, timeout: int = 180) -> Path:
     return pdf
 
 
+def images_with_pdftoppm(pdf: Path, out: Path, pages, dpi: int, images: list) -> list[int]:
+    """The same page-NN.png files through poppler, for machines without PyMuPDF."""
+    from PIL import Image
+    with tempfile.TemporaryDirectory(prefix="wp-ppm-") as td:
+        subprocess.run(["pdftoppm", "-png", "-r", str(dpi), str(pdf), str(Path(td) / "p")],
+                       check=True, capture_output=True)
+        made = {int(f.stem.rsplit("-", 1)[1]): f for f in Path(td).glob("p-*.png")}
+        want = [int(p) for p in pages.split(",")] if pages else sorted(made)
+        bad = [p for p in want if p not in made]
+        if bad:
+            raise SystemExit(f"deck has {len(made)} pages; no page {bad}")
+        for n in want:
+            im = Image.open(made[n]).convert("RGB")
+            im.save(out / f"page-{n:02d}.png")
+            images.append(im)
+    return want
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("deck", help=".pptx, or a .pdf already exported from PowerPoint")
@@ -71,24 +89,29 @@ def main() -> None:
     try:
         import pymupdf
     except ImportError:
-        raise SystemExit("PyMuPDF is missing: pip install pymupdf")
+        pymupdf = None
+        if not shutil.which("pdftoppm"):
+            raise SystemExit("PyMuPDF is missing: pip install pymupdf (or install poppler's pdftoppm)")
     from PIL import Image
 
     deck = Path(a.deck).resolve()
     out = Path(a.out) if a.out else deck.with_name(deck.stem + "-render")
     out.mkdir(parents=True, exist_ok=True)
     pdf = deck if deck.suffix.lower() == ".pdf" else to_pdf(deck, out)
-    doc = pymupdf.open(pdf)
-    want = [int(p) for p in a.pages.split(",")] if a.pages else list(range(1, len(doc) + 1))
-    bad = [p for p in want if not 1 <= p <= len(doc)]
-    if bad:
-        raise SystemExit(f"deck has {len(doc)} pages; no page {bad}")
     images = []
-    for n in want:
-        pm = doc[n - 1].get_pixmap(dpi=a.dpi)
-        im = Image.frombytes("RGB", (pm.width, pm.height), pm.samples)
-        im.save(out / f"page-{n:02d}.png")
-        images.append(im)
+    if pymupdf is not None:
+        doc = pymupdf.open(pdf)
+        want = [int(p) for p in a.pages.split(",")] if a.pages else list(range(1, len(doc) + 1))
+        bad = [p for p in want if not 1 <= p <= len(doc)]
+        if bad:
+            raise SystemExit(f"deck has {len(doc)} pages; no page {bad}")
+        for n in want:
+            pm = doc[n - 1].get_pixmap(dpi=a.dpi)
+            im = Image.frombytes("RGB", (pm.width, pm.height), pm.samples)
+            im.save(out / f"page-{n:02d}.png")
+            images.append(im)
+    else:
+        want = images_with_pdftoppm(pdf, out, a.pages, a.dpi, images)
     tw = 640
     th = round(tw * images[0].height / images[0].width)
     cols = max(1, min(a.cols, len(images)))

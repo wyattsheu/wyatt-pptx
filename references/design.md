@@ -21,6 +21,11 @@ for a brand colour, `cjk="Noto Sans TC"` for another CJK face. Do not restyle
 slide by slide. Projected in a bright room, prefer a light theme; dark themes
 need a dark room or a screen.
 
+A look of the user's own: measure two or three of their decks with
+`refine.py profile` and build on `Theme.from_profile(...)` (`refine.md`). The
+theme is the deck-wide constant; the composition is what varies from slide to
+slide, and it follows the content, not a wish for variety.
+
 ## Type and space
 
 - Title 32-36pt (theme), body 20pt, card text 17pt, labels 14-16pt, sources
@@ -87,6 +92,10 @@ After `render.py`, look at the contact sheet and answer for every slide:
 4. Does the figure or chart read at this size? Could it be larger?
 5. Across the sheet: same panel style, same number sizes, same chart labels?
    Is there a rhythm, or the same layout five times in a row?
+
+When the user wants more than fixes (a redesign of a finished deck, a look
+that is less generic), that is a separate, opt-in pass with its own record:
+`references/refine.md`.
 
 Fix, rebuild, render again. LibreOffice substitutes fonts it lacks, so final
 line breaks are confirmed in PowerPoint; layout, colour and density are not
