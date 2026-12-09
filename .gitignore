@@ -5,3 +5,6 @@ __pycache__/
 themes.pptx
 demo*.pptx
 .DS_Store
+*-refine/
+refine-demo-*.pptx
+*.profile.json

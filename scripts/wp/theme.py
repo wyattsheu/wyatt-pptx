@@ -84,6 +84,8 @@ THEMES = {
 
 DEFAULTS = dict(mono="Consolas", cjk="Microsoft JhengHei", body_size=20, small_size=14,
                 kicker_size=13, footer_size=11)
+REQUIRED = ("bg", "surface", "ink", "muted", "line", "accent", "accent2", "head", "body",
+            "width", "title_size", "motif", "radius")
 
 
 class Theme:
@@ -97,8 +99,13 @@ class Theme:
                 raise ValueError(f"unknown theme {name!r}; choose from {', '.join(THEMES)}")
             base, self.name = dict(THEMES[name]), name
         spec = {**DEFAULTS, **base, **overrides}
+        missing = [k for k in REQUIRED if k not in spec]
+        if missing:
+            raise ValueError(f"theme is missing {', '.join(missing)}")
         for key in ("bg", "surface", "ink", "muted", "line", "accent", "accent2"):
             spec[key] = hexc(spec[key])
+        spec.setdefault("dark", _lum(spec["bg"]) < 0.2)
+        self._keys = [k for k in spec if k != "name"]
         self.__dict__.update(spec)
         self.head_width = spec.get("head_width") or spec["width"]
         hues = [hexc(h) for h in spec.get("palette") or (DARK_HUES if self.dark else LIGHT_HUES)]
@@ -134,6 +141,29 @@ class Theme:
 
     def hue(self, i: int) -> str:
         return self.palette[i % len(self.palette)]
+
+    def tokens(self) -> dict:
+        """Every resolved token, overrides included. `Theme(tokens)` rebuilds
+        this exact theme, which is how qa.py and a later pass see what the
+        deck was really built with."""
+        out = {"name": self.name}
+        out.update({k: getattr(self, k) for k in self._keys})
+        out["head_width"] = self.head_width
+        out["palette"] = list(self.palette)
+        return out
+
+    @classmethod
+    def from_profile(cls, profile, **overrides):
+        """The theme a reference profile suggests (`refine.py profile`), from a
+        path or the loaded dict. Overrides win, as everywhere."""
+        if not isinstance(profile, dict):
+            import json
+            from pathlib import Path
+            profile = json.loads(Path(profile).read_text(encoding="utf-8"))
+        theme = profile.get("theme")
+        if not isinstance(theme, dict):
+            raise ValueError("this profile carries no `theme`; measure it with refine.py profile")
+        return cls(dict(theme), **overrides)
 
     def spec(self) -> str:
         return (f"theme={self.name} | bg {self.bg} ink {self.ink} accent {self.accent} "

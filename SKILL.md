@@ -2,7 +2,7 @@
 name: wyatt-pptx
 description: "Build a designed, editable PowerPoint deck when there is no fixed template to follow: talks, proposals, class presentations, project updates, demos, reading-group slides. Use it whenever the user asks for slides, a deck, a presentation, 簡報, 投影片 or a .pptx and has not asked for the ACM Lab template (that is acm-pptx). It plans the argument first, locks one visual theme, builds native shapes, charts and tables with a Python kit, then checks and renders the result."
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # wyatt-pptx
@@ -79,6 +79,27 @@ for anything else: `shape`, `line`, `connect`, `icon`, `text`. Every block
 takes a `Box` (default: the slide's `body`); `s.body.cols("7:3")`,
 `.rows(2)`, `.top(1.2)`, `.center(9)` carve it up.
 
+## Refine pass (opt-in)
+
+Only when the user asks for a second design pass on a finished deck
+("redesign", "less generic", "it still looks AI-made", "看起來太像 AI").
+The workflow above never changes: build V1 at full quality, then run the pass
+in a work folder with `scripts/refine.py`. Read `references/refine.md` first.
+
+- Two modes: `polish` (styling only, nothing moves) and `redesign` (art
+  direction through the theme, composition on the slides that need it).
+- V1 is snapshotted and never overwritten; you patch a copy of `deck.py`.
+  Every slide gets a recorded decision: `KEEP`, `REFINE` or `REDESIGN`. A
+  redesign records the visible problem, two different wireframes and what
+  must survive. Keep what works.
+- New fills on the same layout are not a redesign. The comparison calls that
+  cosmetic-only; say so instead of claiming a redesign.
+- V2 is delivered only when `refine.py compare` finds no lost title, note,
+  number, chart value, table cell, picture, arrow or code line. Otherwise fix
+  it, get the user's approval, or deliver V1.
+- A look taken from the user's own decks: `refine.py profile` measures them
+  into a profile, `Theme.from_profile(...)` turns it into the deck's theme.
+
 ## Rules that do not bend
 
 - **One theme, one accent.** The accent marks the thing to look at; if
@@ -103,7 +124,10 @@ takes a `Box` (default: the slide's `body`); `s.body.cols("7:3")`,
   fits which relationship, what to avoid, the review pass.
 - `references/kit.md`: every call, the chart spec, icons, cropping figures
   out of a PDF (`figure.py`).
+- `references/refine.md`: the opt-in second pass: snapshot, review plan,
+  content gate, reference profiles. Only on request.
 - `examples/demo_deck.py`: one slide per block; run it with any theme name.
+- `examples/refine_demo.py`: one deck built four ways for the refine pass.
 
 Dependencies: `python-pptx`, `Pillow`; `PyMuPDF` and LibreOffice for
 `render.py`; `numpy` and poppler (`pdftoppm`) for `figure.py`. For the ACM Lab
